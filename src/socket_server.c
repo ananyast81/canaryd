@@ -53,6 +53,7 @@ int socket_server_run(socket_server_t *data, canaryd_build_req_t *req)
     socklen_t peer_addr_size;
     while(1)
     {
+        canaryd_build_response_t resp = {0};
         peer_addr_size = sizeof(data->peer_addr);
         printf("\nWaiting for connection... \n");
         data->cfd = accept(data->sfd, (struct sockaddr *)&data->peer_addr, &peer_addr_size);
@@ -65,6 +66,7 @@ int socket_server_run(socket_server_t *data, canaryd_build_req_t *req)
 
         protocol_recv_request(data->cfd, req);
 
+        printf("[SERVER] Request received\n");
         printf("Protocol version: %d\n", req->protocol_version);
         printf("Request ID: %ld\n", req->req_id);
         printf("Repo path: %s\n", req->repo_path);
@@ -73,25 +75,20 @@ int socket_server_run(socket_server_t *data, canaryd_build_req_t *req)
         printf("Timeout sec: %d\n\n", req->timeout_sec);
 
         // Call the build runner
-        run_build_cmd(req->repo_path, req->build_cmd);
+        if(run_build_cmd(req->repo_path, req->build_cmd, &resp) != EXT_SUCCESS)
+            resp.status = CANARYD_STATUS_BUILD_FAIL;
+        else
+            resp.status = CANARYD_STATUS_SUCCESS;
 
-        /*FAKE RESPONSE*/
-        canaryd_build_response_t resp;
         resp.protocol_version = req->protocol_version;
         resp.req_id = req->req_id;
-        resp.status = CANARYD_STATUS_SUCCESS;
-        resp.exit_code = 1;
-        resp.build_duration_ms = 72;
-        resp.output_len = 100;
 
-        printf("\nSending fake response...\n");
+        printf("\nSending response...\n");
         if(protocol_send_response(data->cfd, &resp) != EXT_SUCCESS)
         {
             fprintf(stderr, "Failed to send response\n");
         }
     }
-
-    return EXT_SUCCESS;
 }
 
 int socket_server_destroy(socket_server_t data)

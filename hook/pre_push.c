@@ -82,5 +82,7 @@ int main()
         printf("Build duration (ms): %d\n", resp.build_duration_ms);
         printf("Output len: %d\n", resp.output_len);
     }
+    else
+        printf("No response received\n");
     
 }

@@ -9,6 +9,6 @@
     build command as it is in shell (no security layer since entire pipeline runs locally).
 
 */
-int run_build_cmd(char* repo_path, char* build_cmd);
+int run_build_cmd(char* repo_path, char* build_cmd, canaryd_build_response_t *resp);
 
 #endif
