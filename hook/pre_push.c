@@ -24,7 +24,7 @@ int socket_client_create(socket_client_t *data)
     data->cfd = socket(AF_UNIX, SOCK_STREAM, 0);
     if(data->cfd < 0)
     {
-        perror("clien socket init failed");
+        perror("client socket init failed");
         return EXT_ERR_SOCK_INIT;
     }
     return EXT_SUCCESS;
@@ -81,7 +81,7 @@ static void get_build_cmd(char *out, size_t size)
     }
 
     // dafualt
-    // snprintf(out, size, "make");
+    snprintf(out, size, "make");
     return;
 }
 
