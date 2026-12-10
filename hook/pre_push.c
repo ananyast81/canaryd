@@ -1,4 +1,6 @@
 /* UDS Client*/
+#define _XOPEN_SOURCE 700
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,7 +64,7 @@ static void get_build_cmd(char *out, size_t size)
         return;
     }
 
-    FILE *p = popen("git config --get canary.buildcmd 2>/dev/null", "r");
+    FILE *p = popen("git config --get canary.buildcmd 2>/dev/null", "r"); // popen: runs the cmd and gives FILE * connected to its output
     if (p != NULL)
     {
         char buf[256] = {0};
@@ -79,7 +81,7 @@ static void get_build_cmd(char *out, size_t size)
     }
 
     // dafualt
-    snprintf(out, size, "make");
+    // snprintf(out, size, "make");
     return;
 }
 
