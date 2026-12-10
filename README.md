@@ -80,7 +80,7 @@ make
 | `-d`, `--daemon` | Detach from the terminal and run in the background |
 
 Stop a background daemon with `pkill canaryd`. Daemon mode discards stdout and stderr, so troubleshoot in foreground mode.\
-Alternatively. find its PID, then terminate it:\
+Alternatively, find its PID, then terminate it:
 ```bash
 ps aux | grep canaryd
 kill <PID>
