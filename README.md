@@ -1,10 +1,23 @@
 # canaryd
 
-> A roundabout way to solve the pre-push build problem, mainly to learn about Linux daemons.
+> A roundabout way to solve the pre-push build problem, mainly to use Linux daemons.
 
-`canaryd` is a small C daemon that builds your project before a `git push`. A `pre-push` hook sends the pushed commit to the daemon over a Unix domain socket. The daemon builds a clean checkout of that commit, captures the output and sends the result back. A failed build blocks the push.
+`canaryd` is a small C daemon that builds your project before a `git push`. A `pre-push` hook sends the pushed commit to the daemon over a Unix domain socket. The daemon builds a clean checkout of that commit, captures the output, saves the logs and sends the result back. A failed build blocks the push.
+ 
+## Table of Contents
 
-## Why this exists
+1. [Overview](#overview)
+2. [Architecture](#architecture)
+3. [Setup](#setup)
+4. [Configuration](#configuration)
+5. [Hook behaviour](#hook-behavior)
+6. [Protocol](#protocol)
+7. [Design decisions](#design-decisions)
+8. [Known limitations](#known-limitations)
+9. [Demo output](#demo-output)
+10. [License](#license)
+
+## Overview
 
 A plain `pre-push` shell script can already do this, and CI covers the rest. This project uses a persistent daemon to practice the systems programming involved:
 
@@ -17,26 +30,39 @@ A plain `pre-push` shell script can already do this, and CI covers the rest. Thi
 
 ## Architecture
 
-```
-git push
-   │
-   ▼
-.git/hooks/pre-push  (pushd-hook)
-   │  request over Unix socket
-   ▼
-canaryd (daemon)
-   ├─ checkout     : git archive of the pushed commit into a temp dir
-   ├─ build_runner : fork/exec `sh -c <cmd>`, captures output, enforces timeout
-   └─ protocol     : request/response framing
-   │
-   ▼
-response + build output  ──►  hook prints result, exits 0 (push) or 1 (block)
+```mermaid
+flowchart TD
+    A[git push] --> B["pre-push hook (pushd-hook)"]
+    B -- "request over Unix socket" --> C[canaryd daemon]
+    subgraph D [canaryd]
+        C --> E["checkout: git archive of the commit into a temp dir"]
+        E --> F["build_runner: sh -c cmd, capture output, enforce timeout"]
+        F --> G["protocol: frame the response"]
+    end
+    G -- "response + build output" --> H{Build passed?}
+    H -- yes --> I["hook exits 0: push proceeds"]
+    H -- no --> J["hook exits 1: push blocked"]
 ```
 
 ```
-include/   shared headers (canaryd_common.h, protocol.h)
-src/       daemon: main, daemonize, socket_server, build_runner, build_detect, checkout, protocol
-hook/      client: pre_push.c
+canaryd
+├── assets                       // demo output
+├── hook                         // client
+│   └── pre_push.c
+├── include                      // shared headers
+│   ├── canaryd_common.h
+│   ├── checkout.h
+│   └── protocol.h
+├── Makefile                     // writes separate binaries for server / client into build folder
+├── README.md
+└── src                          // daemon (server)
+    ├── build_runner.c / .h
+    ├── checkout.c
+    ├── daemonize.c / .h
+    ├── main.c
+    ├── protocol.c
+    └── socket_server.c / .h
+
 ```
 
 ## Setup
@@ -45,7 +71,19 @@ hook/      client: pre_push.c
 
 ```bash
 make
-./build/canaryd
+./build/canaryd        # foreground, output printed to the terminal (good for troubleshooting)
+./build/canaryd -d     # background daemon
+```
+
+| Option | Description |
+|---|---|
+| `-d`, `--daemon` | Detach from the terminal and run in the background |
+
+Stop a background daemon with `pkill canaryd`. Daemon mode discards stdout and stderr, so troubleshoot in foreground mode.\
+Alternatively. find its PID, then terminate it:\
+```bash
+ps aux | grep canaryd
+kill <PID>
 ```
 
 **2. Install the hook in a repo**
@@ -98,6 +136,9 @@ Notes:
 
 Bypass the hook with `git push --no-verify`.
 
+**Build Logs File**\
+The logs are saved into a file `build.log` at `<your-repo>/.git/canary/build.log`
+
 ## Protocol
 
 One request and one response per connection.
@@ -117,9 +158,17 @@ Structs are sent as raw bytes, which assumes the client and daemon are built by 
 
 ## Known limitations
 
-- No result cache: every push does a full build in a fresh directory.
+- No result cache: Every push triggers a fresh build in a new directory, requiring the entire build process to run from scratch and consume local machine resources.
 - Submodules are not included in the checkout.
 - Requires Linux.
+
+## Demo output
+**Server side (canaryd terminal):**\
+<img src="assets/demo1_canaryd.png" alt="canaryd server side terminal" width="600">
+
+**Client side:**\
+<img src="assets/demo1_canarytest.png" alt="canaryd client side terminal" width="600">
+
 
 ## License
 
