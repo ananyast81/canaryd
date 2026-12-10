@@ -4,12 +4,30 @@
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
 #include <fcntl.h>
 #include <time.h>
+#include <errno.h>
 
 #include "canaryd_common.h"
 
-int run_build_cmd(char* repo_path, char* build_cmd, canaryd_build_response_t *resp)
+// HELPER: Opens the build output to <client_repo>/.git/canary/build.log. Returns fd, or -1 on failure.
+static int open_build_log(char *repo_path)
+{
+    char dir[PATH_LENGTH], path[PATH_LENGTH];
+
+    snprintf(dir, sizeof(dir), "%s/.git/canary", repo_path);
+    if(mkdir(dir, 0755) == -1 && errno != EEXIST)
+        return -1;
+
+    int n = snprintf(path, sizeof(path), "%s/build.log", dir);
+    if(n < 0 || (size_t)n >= sizeof(path))
+        return -1;
+
+    return open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+}
+
+int run_build_cmd(char* workdir, char* build_cmd, char *log_repo, canaryd_build_response_t *resp)
 {
     int pipefd[2];
     if(pipe(pipefd) == -1)
@@ -45,7 +63,7 @@ int run_build_cmd(char* repo_path, char* build_cmd, canaryd_build_response_t *re
         if(close(pipefd[1]) == -1)
             perror("[child] close pipe write end");
         
-        if(chdir(repo_path) == -1)
+        if(chdir(workdir) == -1)
         {
             perror("chdir");
             _exit(EXT_ERR_CHDIR);
@@ -66,17 +84,21 @@ int run_build_cmd(char* repo_path, char* build_cmd, canaryd_build_response_t *re
         char buf[1024];
         ssize_t bytes_read;
         size_t total_bytes = 0; 
-        int log_file_fd = open("clogs.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
-        while((bytes_read = read(pipefd[0], buf, sizeof(buf)-1)) > 0)
+        int log_file_fd = open_build_log(log_repo);
+        if (log_file_fd == -1)
+            fprintf(stderr, "warning: could not open build log in %s\n", log_repo);
+
+        while((bytes_read = read(pipefd[0], buf, sizeof(buf))) > 0)
         {
-            buf[bytes_read] = '\0';
-            write(log_file_fd, buf, bytes_read);
+            if(log_file_fd != -1)
+                write(log_file_fd, buf, bytes_read);
             total_bytes += bytes_read;
         }
 
         close(pipefd[0]);
-        close(log_file_fd);
+        if(log_file_fd != -1)
+            close(log_file_fd);
 
         int stat;
         waitpid(pid, &stat, 0);

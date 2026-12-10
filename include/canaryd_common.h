@@ -4,7 +4,7 @@
 /* Defines the request and reply struct common to server and client*/
 #include <stdint.h>
 
-#define PATH_LENGTH 100
+#define PATH_LENGTH 4096
 #define SERVER_SOCKET_PATH "/tmp/canary_server.sock"
 #define LISTEN_BACKLOG 50
 

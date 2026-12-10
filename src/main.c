@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <signal.h>
+#include <string.h>
 
 #include "daemonize.h"
 #include "socket_server.h"
@@ -8,9 +9,9 @@ int main(int argc, char *argv[])
 {
     int run_as_daemon = 0;
 
-    for(int i=0; i<argc; i++)
+    if(argc > 1)
     {
-        if(strcmp(argv[i], "-d") == 0 || strcmp(argv[i], "--daemon") == 0)
+        if(strcmp(argv[1], "-d") == 0 || strcmp(argv[1], "--daemon") == 0)
             run_as_daemon = 1;
         else
         {

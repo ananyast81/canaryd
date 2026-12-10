@@ -93,7 +93,7 @@ int socket_server_run(socket_server_t *data, canaryd_build_req_t *req)
         else
         {
             // Build in temp dir
-            if(run_build_cmd(workdir, req->build_cmd, &resp) != EXT_SUCCESS)
+            if(run_build_cmd(workdir, req->build_cmd, req->repo_path, &resp) != EXT_SUCCESS)
                 resp.status = CANARYD_STATUS_BUILD_FAIL;
             else
                 resp.status = CANARYD_STATUS_SUCCESS;
