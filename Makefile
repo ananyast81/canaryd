@@ -10,7 +10,7 @@ HOOK_TARGET   := $(BUILD_DIR)/pushd-hook
 COMMON_SRCS := $(SRC_DIR)/protocol.c
 COMMON_OBJS := $(COMMON_SRCS:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
 
-DAEMON_SRCS := $(SRC_DIR)/main.c $(SRC_DIR)/daemonize.c $(SRC_DIR)/socket_server.c $(SRC_DIR)/build_runner.c
+DAEMON_SRCS := $(SRC_DIR)/main.c $(SRC_DIR)/daemonize.c $(SRC_DIR)/socket_server.c $(SRC_DIR)/build_runner.c $(SRC_DIR)/checkout.c
 DAEMON_OBJS := $(DAEMON_SRCS:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o) $(COMMON_OBJS)
 
 HOOK_SRCS   := $(HOOK_DIR)/pre_push.c
