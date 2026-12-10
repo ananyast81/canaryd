@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <signal.h>
 
 #include "daemonize.h"
 #include "socket_server.h"
@@ -6,15 +7,15 @@
 int main()
 {
     // daemonize();
-    printf("Canary starting\n");
+    printf("Canary server starting\n");
 
-    // Start the server side UDS
+    signal(SIGPIPE, SIG_IGN);
+
     socket_server_t server_data;
-    // char buf[4096];
     canaryd_build_req_t req;
-
 
     socket_server_create(&server_data);
     socket_server_run(&server_data, &req);
-    
+
+    return 0;
 }

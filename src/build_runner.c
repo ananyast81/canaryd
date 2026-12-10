@@ -11,7 +11,6 @@
 
 int run_build_cmd(char* repo_path, char* build_cmd, canaryd_build_response_t *resp)
 {
-    // FALLBACK - build_detect in case no build_cmd was passed
     int pipefd[2];
     if(pipe(pipefd) == -1)
     {
@@ -74,8 +73,6 @@ int run_build_cmd(char* repo_path, char* build_cmd, canaryd_build_response_t *re
             buf[bytes_read] = '\0';
             write(log_file_fd, buf, bytes_read);
             total_bytes += bytes_read;
-            printf("Log file write complete\n");
-            printf("Output (received from pipe): \n%s\n", buf);
         }
 
         close(pipefd[0]);

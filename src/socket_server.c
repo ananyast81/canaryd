@@ -10,6 +10,7 @@
 #include "canaryd_common.h"
 #include "protocol.h"
 #include "build_runner.h"
+#include "checkout.h"
 
 int socket_server_create(socket_server_t *data)
 {
@@ -63,8 +64,13 @@ int socket_server_run(socket_server_t *data, canaryd_build_req_t *req)
             exit(EXT_ERR_SOCK_CONNECT);
         }
         printf("Server connected to client\n\n");
-
-        protocol_recv_request(data->cfd, req);
+        
+        if(protocol_recv_request(data->cfd, req) != EXT_SUCCESS)
+        {
+            fprintf(stderr, "Failed to receive request\n");
+            close(data->cfd);
+            continue;
+        }
 
         printf("[SERVER] Request received\n");
         printf("Protocol version: %d\n", req->protocol_version);
@@ -74,20 +80,35 @@ int socket_server_run(socket_server_t *data, canaryd_build_req_t *req)
         printf("Build cmd: %s\n", req->build_cmd);
         printf("Timeout sec: %d\n\n", req->timeout_sec);
 
-        // Call the build runner
-        if(run_build_cmd(req->repo_path, req->build_cmd, &resp) != EXT_SUCCESS)
-            resp.status = CANARYD_STATUS_BUILD_FAIL;
-        else
-            resp.status = CANARYD_STATUS_SUCCESS;
-
         resp.protocol_version = req->protocol_version;
         resp.req_id = req->req_id;
+
+        // Extraxt the pushed commit into temp dir
+        char workdir[PATH_LENGTH];
+        if(checkout_create(req->repo_path, req->commit_hash, workdir, sizeof(workdir)) != EXT_SUCCESS)
+        {
+            fprintf(stderr, "Checkout failed\n");
+            resp.status = CANARYD_STATUS_INTERNAL_ERR;
+        }
+        else
+        {
+            // Build in temp dir
+            if(run_build_cmd(workdir, req->build_cmd, &resp) != EXT_SUCCESS)
+                resp.status = CANARYD_STATUS_BUILD_FAIL;
+            else
+                resp.status = CANARYD_STATUS_SUCCESS;
+
+            // Delete temp dir once build has returned
+            checkout_destroy(workdir);
+        }
 
         printf("\nSending response...\n");
         if(protocol_send_response(data->cfd, &resp) != EXT_SUCCESS)
         {
             fprintf(stderr, "Failed to send response\n");
         }
+
+        close(data->cfd);
     }
 }
 
