@@ -23,7 +23,7 @@ int socket_client_create(socket_client_t *data)
     if(data->cfd < 0)
     {
         perror("clien socket init failed");
-        exit(EXT_ERR_SOCK_INIT);
+        return EXT_ERR_SOCK_INIT;
     }
     return EXT_SUCCESS;
 }
@@ -36,11 +36,9 @@ int socket_client_connect(socket_client_t *data)
 
     if(connect(data->cfd, (struct sockaddr *)&data->my_addr, sizeof(data->my_addr)) == -1)
     {
-        perror("client connect() failed");
-        exit(EXT_ERR_SOCK_CONNECT);
+        close(data->cfd);
+        return EXT_ERR_SOCK_CONNECT;
     }
-
-    printf("Client connected to server\n");
     return EXT_SUCCESS;
 }
 
@@ -54,35 +52,95 @@ int socket_client_recv_resp(socket_client_t *data, canaryd_build_response_t *res
     return protocol_recv_response(data->cfd, resp);
 }
 
+// Helper that fills output with the build command
+static void get_build_cmd(char *out, size_t size)
+{
+    char *env = getenv("CANARY_BUILD_CMD");
+    if(env != NULL && env[0] != '\0')
+    {
+        snprintf(out, size, "%s", env);
+        return;
+    }
+
+    FILE *p = popen("git config --get canary.buildcmd 2>/dev/null", "r");
+    if (p != NULL)
+    {
+        char buf[256] = {0};
+        if (fgets(buf, sizeof(buf), p) != NULL)
+        {
+            buf[strcspn(buf, "\n")] = '\0';
+            if(buf[0] != '\0')
+                snprintf(out, size, "%s", buf);
+        }
+        pclose(p);
+
+        if(out[0] != '\0')
+            return;
+    }
+
+    // dafualt
+    snprintf(out, size, "make");
+    return;
+}
+
 int main()
 {
-    canaryd_build_req_t req;
-    req.protocol_version = 1;
-    req.req_id = 1;
-    strcpy(req.repo_path, "/home/ananya/Makefiles");
-    strcpy(req.commit_hash, "734713bc047d87bf7eac9674765ae793478c50d3");
-    strcpy(req.build_cmd, "make");
-    req.timeout_sec = 0;
+    char repo[PATH_LENGTH];
+    if(getcwd(repo, sizeof(repo)) == NULL)      
+        return 0;                               // fail open
 
-    canaryd_build_response_t resp;
+    // Git sends: <local ref> <local sha> <remote ref> <remote sha> per line
+    char line[1024], ref_l[256], sha_l[64], ref_r[256], sha_r[64];
+    char build_cmd[256] = {0};
 
-    socket_client_t data;
+    get_build_cmd(build_cmd, sizeof(build_cmd));
 
-    socket_client_create(&data);
-    socket_client_connect(&data);
-    socket_client_send_req(&data, &req);
-
-    if(socket_client_recv_resp(&data, &resp) == EXT_SUCCESS)
+    while(fgets(line, sizeof(line), stdin))
     {
-        printf("\nResponse received by server\n");
-        printf("Protocol version: %d\n", resp.protocol_version);
-        printf("Request ID: %ld\n", resp.req_id);
-        printf("Status: %d\n", resp.status);
-        printf("Exit code: %d\n", resp.exit_code);
-        printf("Build duration (ms): %d\n", resp.build_duration_ms);
-        printf("Output len: %d\n", resp.output_len);
+        if(sscanf(line, "%255s %63s %255s %63s", ref_l, sha_l, ref_r, sha_r) != 4)
+            continue;
+        
+        // all zeroes = branch deletion, nothing to build
+        if(strspn(sha_l, "0") == strlen(sha_l))
+            continue;
+
+        socket_client_t data;
+        canaryd_build_req_t req;
+        canaryd_build_response_t resp;
+
+        if(socket_client_create(&data) != EXT_SUCCESS || socket_client_connect(&data) != EXT_SUCCESS)
+        {
+            fprintf(stderr, "canary: daemon not running, skipping check\n");
+            return 0;                 // fail open
+        }
+        
+        memset(&req, 0, sizeof(req));           // set to 0
+        memset(&resp, 0, sizeof(resp));
+
+        req.protocol_version = 1;
+        req.req_id = 1;
+        strncpy(req.repo_path, repo, sizeof(req.repo_path)-1);
+        strncpy(req.commit_hash, sha_l, sizeof(req.commit_hash)-1);
+        strncpy(req.build_cmd, build_cmd, sizeof(req.build_cmd)-1);
+        req.timeout_sec = 0;
+
+        if(socket_client_send_req(&data, &req) != EXT_SUCCESS || socket_client_recv_resp(&data, &resp) != EXT_SUCCESS)
+        {
+            fprintf(stderr, "canary: protocol error, skipping check\n");
+            close(data.cfd);
+            return 0;                 // fail open
+        }
+        close(data.cfd);
+
+        if(resp.status == CANARYD_STATUS_SUCCESS || resp.status == CANARYD_STATUS_CACHED_SUCCESS)
+            printf("canary: build passed (%u ms)\n", (unsigned)resp.build_duration_ms);
+        else if(resp.status == CANARYD_STATUS_BUILD_FAIL || resp.status == CANARY_STATUS_TIMEOUT)
+        {
+            fprintf(stderr, "canary: build FAILED (exit code %d), push blocked\n", resp.exit_code);
+            return 1;
+        }
+        else
+            fprintf(stderr, "canary: could not verify (status %d), allowing push\n", resp.status);
     }
-    else
-        printf("No response received\n");
-    
+    return 0;
 }
